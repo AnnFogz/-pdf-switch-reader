@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Universal PDF Switch Reader</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #22c55e;
+    --accent-hover: #16a34a;
+    --scan: #facc15;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+  }
+  header {
+    background: #020617;
+    padding: 0.65rem 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 2px solid #334155;
+    flex-shrink: 0;
+  }
+  .title-area {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+  .title-area strong { font-size: 1.05rem; }
+  .file-btn {
+    background: #2563eb;
+    color: #fff;
+    padding: 0.45rem 0.9rem;
+    border-radius: 0.5rem;
+    font-weight: 700;
+    font-size: 0.9rem;
+    cursor: pointer;
+    border: none;
+  }
+  .file-btn:hover { background: #1d4ed8; }
+  input[type="file"] { display: none; }
+  .settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+    font-size: 0.85rem;
+    color: #cbd5e1;
+  }
+  select, input[type="range"] {
+    background: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #475569;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.45rem;
+    font-size: 0.85rem;
+    max-width: 220px;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem;
+    overflow: hidden;
+    position: relative;
+  }
+  #pdfStage {
+    flex: 1;
+    width: 100%;
+    max-width: 1100px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #020617;
+    border: 3px solid #334155;
+    border-radius: 0.9rem;
+    overflow: auto;
+    padding: 0.5rem;
+    position: relative;
+  }
+  canvas {
+    max-width: 100%;
+    max-height: 100%;
+    height: auto;
+    display: block;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  }
+  #placeholder {
+    text-align: center;
+    padding: 2rem;
+    max-width: 580px;
+  }
+  #placeholder h2 { margin-top: 0; font-size: 1.5rem; }
+  #placeholder p { color: var(--muted); line-height: 1.5; }
+  .status-strip {
+    width: 100%;
+    max-width: 1100px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.45rem 0.25rem;
+    font-size: 0.9rem;
+    color: #cbd5e1;
+    flex-shrink: 0;
+  }
+  .scrubber-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1;
+    min-width: 220px;
+    max-width: 440px;
+    justify-content: flex-end;
+  }
+  #pageScrubber {
+    flex: 1;
+    min-width: 110px;
+    max-width: 280px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    height: 1.5rem;
+    padding: 0;
+    border: none;
+    background: transparent;
+  }
+  #pageScrubber:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  #pageCounter {
+    white-space: nowrap;
+    font-weight: 700;
+    min-width: 90px;
+    text-align: right;
+  }
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #475569;
+    margin-right: 0.4rem;
+    vertical-align: middle;
+  }
+  .dot.active {
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .controls {
+    width: 100%;
+    max-width: 1100px;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.6rem;
+    flex-shrink: 0;
+  }
+  button.ctrl {
+    font-size: 1.05rem;
+    font-weight: 800;
+    padding: 0.85rem 0.5rem;
+    border-radius: 0.75rem;
+    border: 3px solid #334155;
+    background: #1e293b;
+    color: #f8fafc;
+    cursor: pointer;
+    min-height: 60px;
+  }
+  button.ctrl:hover { background: #334155; }
+  button.ctrl.primary {
+    background: var(--accent);
+    color: #052e16;
+    border-color: #16a34a;
+  }
+  button.ctrl.primary:hover { background: var(--accent-hover); }
+  .waiting-banner {
+    color: var(--scan);
+    font-weight: 700;
+  }
+  kbd {
+    background: #334155;
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.3rem;
+    font-size: 0.85rem;
+  }
+  @media (max-width: 720px) {
+    .controls {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    button.ctrl.primary {
+      grid-column: span 2;
+    }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <strong>Universal PDF Switch Reader</strong>
+    <label class="file-btn" for="pdfInput">📂 Open Any PDF</label>
+    <input type="file" id="pdfInput" accept="application/pdf">
+  </div>
+  <div class="settings">
+    <div style="display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+      <label for="voiceSelect">Voice:</label>
+      <button type="button" id="btnVoicePrev" title="Previous voice" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:0.4rem;padding:0.25rem 0.5rem;cursor:pointer;font-weight:700;">◀</button>
+      <select id="voiceSelect" aria-label="Choose speaking voice">
+        <option value="">Default Device Voice</option>
+      </select>
+      <button type="button" id="btnVoiceNext" title="Next voice" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:0.4rem;padding:0.25rem 0.5rem;cursor:pointer;font-weight:700;">▶</button>
+      <button type="button" id="btnVoicePreview" title="Quickly preview selected voice" style="background:#0284c7;color:#fff;border:none;border-radius:0.4rem;padding:0.28rem 0.6rem;cursor:pointer;font-weight:700;font-size:0.8rem;">🔊 Preview</button>
+      <button type="button" id="btnVoiceRemove" title="Remove selected voice from Recently Used / Favorites" style="background:#dc2626;color:#fff;border:none;border-radius:0.4rem;padding:0.28rem 0.55rem;cursor:pointer;font-weight:700;font-size:0.8rem;display:none;">✕ Remove</button>
+    </div>
+    <label>Speed:
+      <input type="range" id="rateRange" min="0.6" max="1.4" step="0.1" value="0.9">
+      <span id="rateVal">0.9x</span>
+    </label>
+    <label>
+      <input type="checkbox" id="autoRead" checked> Auto-read each page
+    </label>
+  </div>
+</header>
+
+<main>
+  <div id="pdfStage">
+    <div id="placeholder">
+      <h2>Open any PDF to start reading</h2>
+      <p>Click <strong>Open Any PDF</strong> above and choose any text-based or OCR-scanned PDF from your device or iPad Files app.</p>
+      <p>Each page displays with its original artwork, extracts the words automatically, reads aloud, <strong>stops at the bottom of the page</strong>, and waits for your switch (<kbd>Space</kbd>, <kbd>Enter</kbd>, or tapping the main button) to pause, resume, or turn the page.</p>
+    </div>
+    <canvas id="pdfCanvas" style="display:none;"></canvas>
+  </div>
+
+  <div class="status-strip">
+    <div style="flex:1; min-width:180px;"><span class="dot" id="speakDot"></span><span id="statusText">Waiting for PDF...</span></div>
+    <div class="scrubber-wrap">
+      <input type="range" id="pageScrubber" min="1" max="1" value="1" step="1" disabled aria-label="Drag to jump to a page">
+      <div id="pageCounter">Page 0 of 0</div>
+    </div>
+  </div>
+
+  <nav class="controls" aria-label="Switch controls">
+    <button class="ctrl" id="btnPrev" type="button">⬅ Previous</button>
+    <button class="ctrl" id="btnRead" type="button">🔊 Read / Repeat</button>
+    <button class="ctrl primary" id="btnNext" type="button">Next Page (Switch) ➡</button>
+    <button class="ctrl" id="btnStop" type="button">⏹ Stop Reading</button>
+    <button class="ctrl" id="btnSkip" type="button">⏭ Skip Page</button>
+    <button class="ctrl" id="btnVoice" type="button">🗣️ Voice: Default</button>
+  </nav>
+</main>
+
+<script>
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  let pdfDoc = null;
+  let pageNum = 1;
+  let totalPages = 0;
+  let currentPageText = '';
+  // States: 'idle' | 'speaking' | 'paused' | 'ended'
+  let readState = 'idle';
+  let voices = [];
+  const RECENT_VOICES_KEY = 'universal_reader_recent_voices_v1';
+  const MAX_RECENT_VOICES = 5;
+
+  function getRecentVoiceURIs() {
+    try {
+      const saved = localStorage.getItem(RECENT_VOICES_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function recordRecentVoice(uri) {
+    if (!uri) return;
+    try {
+      let recents = getRecentVoiceURIs().filter(id => id !== uri);
+      recents.unshift(uri);
+      recents = recents.slice(0, MAX_RECENT_VOICES);
+      localStorage.setItem(RECENT_VOICES_KEY, JSON.stringify(recents));
+    } catch (e) {
+      // ignore storage errors in restricted viewers
+    }
+  }
+
+  function removeRecentVoice(uri) {
+    if (!uri) return;
+    try {
+      const recents = getRecentVoiceURIs().filter(id => id !== uri);
+      localStorage.setItem(RECENT_VOICES_KEY, JSON.stringify(recents));
+    } catch (e) {
+      // ignore storage errors in restricted viewers
+    }
+  }
+
+  const pdfInput = document.getElementById('pdfInput');
+  const placeholder = document.getElementById('placeholder');
+  const canvas = document.getElementById('pdfCanvas');
+  const ctx = canvas.getContext('2d');
+  const statusText = document.getElementById('statusText');
+  const speakDot = document.getElementById('speakDot');
+  const pageCounter = document.getElementById('pageCounter');
+  const pageScrubber = document.getElementById('pageScrubber');
+  const voiceSelect = document.getElementById('voiceSelect');
+  const rateRange = document.getElementById('rateRange');
+  const rateVal = document.getElementById('rateVal');
+  const autoRead = document.getElementById('autoRead');
+  const btnNext = document.getElementById('btnNext');
+  const btnRead = document.getElementById('btnRead');
+  const btnStop = document.getElementById('btnStop');
+  const btnSkip = document.getElementById('btnSkip');
+  const btnVoice = document.getElementById('btnVoice');
+  const btnVoiceRemove = document.getElementById('btnVoiceRemove');
+
+  // Populate available voices with recently used voices at the top
+  function populateVoices(preserveURI = null) {
+    if (!('speechSynthesis' in window)) return;
+    voices = window.speechSynthesis.getVoices();
+    const targetValue = preserveURI !== null ? preserveURI : voiceSelect.value;
+    voiceSelect.innerHTML = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = 'Default Device Voice';
+    voiceSelect.appendChild(defaultOpt);
+
+    const recentURIs = getRecentVoiceURIs();
+    const recentVoices = recentURIs
+      .map(uri => voices.find(v => v.voiceURI === uri))
+      .filter(Boolean);
+
+    if (recentVoices.length > 0) {
+      const recentGroup = document.createElement('optgroup');
+      recentGroup.label = '★ Recently Used';
+      recentVoices.forEach((voice) => {
+        const opt = document.createElement('option');
+        opt.value = voice.voiceURI;
+        opt.textContent = `★ ${voice.name} (${voice.lang})`;
+        recentGroup.appendChild(opt);
+      });
+      voiceSelect.appendChild(recentGroup);
+    }
+
+    // Put remaining English voices first, then others
+    const recentSet = new Set(recentVoices.map(v => v.voiceURI));
+    const remaining = voices.filter(v => !recentSet.has(v.voiceURI)).sort((a, b) => {
+      const aEn = a.lang.toLowerCase().startsWith('en') ? 0 : 1;
+      const bEn = b.lang.toLowerCase().startsWith('en') ? 0 : 1;
+      if (aEn !== bEn) return aEn - bEn;
+      return a.name.localeCompare(b.name);
+    });
+
+    if (remaining.length > 0) {
+      const allGroup = document.createElement('optgroup');
+      allGroup.label = 'All Voices';
+      remaining.forEach((voice) => {
+        const opt = document.createElement('option');
+        opt.value = voice.voiceURI;
+        opt.textContent = `${voice.name} (${voice.lang})`;
+        allGroup.appendChild(opt);
+      });
+      voiceSelect.appendChild(allGroup);
+    }
+
+    if (targetValue && [...voiceSelect.options].some(o => o.value === targetValue)) {
+      voiceSelect.value = targetValue;
+    }
+    updateVoiceButtonLabel();
+  }
+
+  function updateVoiceButtonLabel() {
+    const selectedOpt = voiceSelect.options[voiceSelect.selectedIndex];
+    if (!selectedOpt || !voiceSelect.value) {
+      btnVoice.textContent = '🗣️ Voice: Default';
+      btnVoiceRemove.style.display = 'none';
+    } else {
+      const shortName = selectedOpt.textContent.replace(/^★\s*/, '').split(' (')[0];
+      btnVoice.textContent = `🗣️ ${shortName}`;
+      const isFavorite = getRecentVoiceURIs().includes(voiceSelect.value);
+      btnVoiceRemove.style.display = isFavorite ? 'inline-block' : 'none';
+    }
+  }
+
+  function previewSelectedVoice() {
+    if (!('speechSynthesis' in window)) return;
+    // Do not disrupt the page text permanently—just play a quick 1-second sample
+    window.speechSynthesis.cancel();
+    speakDot.classList.remove('active');
+    const selectedOpt = voiceSelect.options[voiceSelect.selectedIndex];
+    const shortName = selectedOpt && voiceSelect.value ? selectedOpt.textContent.split(' (')[0] : 'Default voice';
+    const sample = new SpeechSynthesisUtterance(`Hi, this is ${shortName}.`);
+    sample.rate = parseFloat(rateRange.value);
+    if (voiceSelect.value) {
+      const match = voices.find(v => v.voiceURI === voiceSelect.value);
+      if (match) sample.voice = match;
+    }
+    statusText.textContent = `Previewing voice: ${shortName}`;
+    sample.onend = () => {
+      if (readState === 'paused') {
+        statusText.innerHTML = '<span class="waiting-banner">Paused on page — press switch (Space / Enter) to resume</span>';
+      } else {
+        statusText.textContent = `Voice ready: ${shortName}`;
+      }
+    };
+    window.speechSynthesis.speak(sample);
+  }
+
+  function stepVoice(delta, autoPreview = true) {
+    if (!voiceSelect.options.length) return;
+    const len = voiceSelect.options.length;
+    const nextIdx = (voiceSelect.selectedIndex + delta + len) % len;
+    voiceSelect.selectedIndex = nextIdx;
+    updateVoiceButtonLabel();
+
+    const selectedOpt = voiceSelect.options[nextIdx];
+    const label = selectedOpt && voiceSelect.value ? selectedOpt.textContent.split(' (')[0] : 'Default Device Voice';
+    statusText.textContent = `Voice switched to: ${label}`;
+
+    if (autoPreview) {
+      previewSelectedVoice();
+    } else if (readState === 'speaking' || readState === 'paused') {
+      speakCurrentPage();
+    }
+  }
+
+  function cycleVoice() {
+    stepVoice(1, true);
+  }
+
+  voiceSelect.addEventListener('change', () => {
+    const chosen = voiceSelect.value;
+    if (chosen) {
+      recordRecentVoice(chosen);
+      populateVoices(chosen);
+    } else {
+      updateVoiceButtonLabel();
+    }
+    previewSelectedVoice();
+  });
+  btnVoice.addEventListener('click', cycleVoice);
+  document.getElementById('btnVoicePrev').addEventListener('click', () => stepVoice(-1, true));
+  document.getElementById('btnVoiceNext').addEventListener('click', () => stepVoice(1, true));
+  document.getElementById('btnVoicePreview').addEventListener('click', previewSelectedVoice);
+  btnVoiceRemove.addEventListener('click', () => {
+    const uri = voiceSelect.value;
+    if (!uri) return;
+    const selectedOpt = voiceSelect.options[voiceSelect.selectedIndex];
+    const shortName = selectedOpt ? selectedOpt.textContent.replace(/^★\s*/, '').split(' (')[0] : 'Voice';
+    removeRecentVoice(uri);
+    populateVoices(uri);
+    statusText.textContent = `Removed "${shortName}" from Recently Used`;
+  });
+
+  populateVoices();
+  if ('speechSynthesis' in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+    window.speechSynthesis.onvoiceschanged = populateVoices;
+  }
+
+  rateRange.addEventListener('input', () => {
+    rateVal.textContent = rateRange.value + 'x';
+  });
+
+  function updatePrimaryButtonLabel() {
+    if (readState === 'speaking') {
+      btnNext.textContent = '⏸ Stop / Pause (Switch)';
+      btnNext.style.background = '#f59e0b';
+      btnNext.style.borderColor = '#d97706';
+      btnNext.style.color = '#0f172a';
+    } else if (readState === 'paused') {
+      btnNext.textContent = '▶ Resume Reading (Switch)';
+      btnNext.style.background = '#38bdf8';
+      btnNext.style.borderColor = '#0284c7';
+      btnNext.style.color = '#0f172a';
+    } else {
+      btnNext.textContent = 'Next Page (Switch) ➡';
+      btnNext.style.background = '';
+      btnNext.style.borderColor = '';
+      btnNext.style.color = '';
+    }
+  }
+
+  pdfInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!window.pdfjsLib) {
+      statusText.textContent = 'PDF viewer library could not load (check internet connection).';
+      return;
+    }
+    statusText.textContent = 'Loading PDF...';
+    const arrayBuffer = await file.arrayBuffer();
+    pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    totalPages = pdfDoc.numPages;
+    pageNum = 1;
+    pageScrubber.min = 1;
+    pageScrubber.max = totalPages;
+    pageScrubber.value = 1;
+    pageScrubber.disabled = totalPages <= 1;
+    placeholder.style.display = 'none';
+    canvas.style.display = 'block';
+    await renderPage(pageNum, autoRead.checked);
+  });
+
+  async function extractPageText(page) {
+    try {
+      const textContent = await page.getTextContent();
+      const strings = textContent.items
+        .map(item => item.str)
+        .filter(s => s && s.trim().length > 0);
+      return strings.join(' ').replace(/\s+/g, ' ').trim();
+    } catch (err) {
+      return '';
+    }
+  }
+
+  async function renderPage(num, shouldSpeak) {
+    if (!pdfDoc) return;
+    stopSpeaking(true);
+    pageCounter.textContent = `Page ${num} of ${totalPages}`;
+    pageScrubber.value = num;
+    statusText.textContent = `Loading page ${num}...`;
+
+    const page = await pdfDoc.getPage(num);
+    const viewport = page.getViewport({ scale: 1.5 });
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+
+    currentPageText = await extractPageText(page);
+
+    if (!currentPageText) {
+      readState = 'idle';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">No selectable text found on this page (image-only scan) — press Skip or Next Page</span>';
+      return;
+    }
+
+    if (shouldSpeak) {
+      speakCurrentPage();
+    } else {
+      readState = 'idle';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">Ready — press switch (Space / Enter) for next page or Read / Repeat</span>';
+    }
+  }
+
+  function stopSpeaking(silent = false) {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    speakDot.classList.remove('active');
+    if (!silent) {
+      readState = 'idle';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">Stopped — press switch (Space / Enter) for next page</span>';
+    }
+  }
+
+  function pauseSpeaking() {
+    if ('speechSynthesis' in window && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+      window.speechSynthesis.pause();
+      speakDot.classList.remove('active');
+      readState = 'paused';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">Paused on page — press switch (Space / Enter) to resume</span>';
+    }
+  }
+
+  function resumeSpeaking() {
+    if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+      window.speechSynthesis.resume();
+      speakDot.classList.add('active');
+      readState = 'speaking';
+      updatePrimaryButtonLabel();
+      statusText.textContent = `Reading page ${pageNum}... (press switch to pause, or auto-stops at end)`;
+    } else {
+      speakCurrentPage();
+    }
+  }
+
+  function speakCurrentPage() {
+    if (!('speechSynthesis' in window)) {
+      statusText.textContent = 'Text-to-speech is not supported in this browser.';
+      return;
+    }
+    if (!currentPageText) {
+      statusText.innerHTML = '<span class="waiting-banner">No selectable text found on this page (image-only scan)</span>';
+      return;
+    }
+    stopSpeaking(true);
+
+    const utter = new SpeechSynthesisUtterance(currentPageText);
+    utter.rate = parseFloat(rateRange.value);
+
+    const selectedURI = voiceSelect.value;
+    if (selectedURI) {
+      recordRecentVoice(selectedURI);
+      const match = voices.find(v => v.voiceURI === selectedURI);
+      if (match) utter.voice = match;
+    }
+
+    utter.onstart = () => {
+      speakDot.classList.add('active');
+      readState = 'speaking';
+      updatePrimaryButtonLabel();
+      statusText.textContent = `Reading page ${pageNum}... (press switch to pause, or auto-stops at end)`;
+    };
+    utter.onend = () => {
+      speakDot.classList.remove('active');
+      readState = 'ended';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">Stopped at end of page — press switch (Space / Enter) for next page</span>';
+    };
+    utter.onerror = () => {
+      speakDot.classList.remove('active');
+      readState = 'idle';
+      updatePrimaryButtonLabel();
+      statusText.textContent = 'Ready — press Read / Repeat or switch to continue';
+    };
+    window.speechSynthesis.speak(utter);
+  }
+
+  function handleSwitchPress() {
+    if (!pdfDoc) {
+      pdfInput.click();
+      return;
+    }
+    if (readState === 'speaking') {
+      pauseSpeaking();
+    } else if (readState === 'paused') {
+      resumeSpeaking();
+    } else {
+      nextPage();
+    }
+  }
+
+  function nextPage() {
+    if (!pdfDoc) {
+      pdfInput.click();
+      return;
+    }
+    if (pageNum < totalPages) {
+      pageNum++;
+      renderPage(pageNum, autoRead.checked);
+    } else {
+      stopSpeaking(true);
+      readState = 'ended';
+      updatePrimaryButtonLabel();
+      statusText.innerHTML = '<span class="waiting-banner">End of PDF — press Previous or open another file</span>';
+    }
+  }
+
+  function prevPage() {
+    if (!pdfDoc) return;
+    if (pageNum > 1) {
+      pageNum--;
+      renderPage(pageNum, autoRead.checked);
+    }
+  }
+
+  btnNext.addEventListener('click', handleSwitchPress);
+  document.getElementById('btnPrev').addEventListener('click', prevPage);
+  btnRead.addEventListener('click', () => {
+    if (readState === 'paused') {
+      resumeSpeaking();
+    } else {
+      speakCurrentPage();
+    }
+  });
+  btnStop.addEventListener('click', () => stopSpeaking(false));
+  btnSkip.addEventListener('click', nextPage);
+
+  // Live preview of page number while dragging the bar
+  pageScrubber.addEventListener('input', () => {
+    if (!pdfDoc) return;
+    pageCounter.textContent = `Page ${pageScrubber.value} of ${totalPages}`;
+  });
+
+  // Jump to the selected page when you release the bar
+  pageScrubber.addEventListener('change', () => {
+    if (!pdfDoc) return;
+    const target = parseInt(pageScrubber.value, 10);
+    if (!isNaN(target) && target >= 1 && target <= totalPages) {
+      pageNum = target;
+      renderPage(pageNum, autoRead.checked);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      handleSwitchPress();
+    } else if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      nextPage();
+    } else if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      prevPage();
+    }
+  });
+</script>
+</body>
+</html>
