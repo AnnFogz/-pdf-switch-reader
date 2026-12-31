@@ -1325,29 +1325,7 @@
       prevPage();
     }
   });
-    if (speakPrompt) {
-      speakScanPrompt(scanButtons[scanIndex]);
-    }
-  }
-  updateScanHighlight(false);
 
-  document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-    if (e.code === 'Space') {
-      e.preventDefault();
-      scanIndex = (scanIndex + 1) % scanButtons.length;
-      updateScanHighlight(true);
-    } else if (e.code === 'Enter') {
-      e.preventDefault();
-      scanButtons[scanIndex].click();
-    } else if (e.code === 'ArrowRight') {
-      e.preventDefault();
-      nextPage();
-    } else if (e.code === 'ArrowLeft') {
-      e.preventDefault();
-      prevPage();
-    }
-  });
   // Load saved library list on startup
   refreshLibraryUI();
 </script>
