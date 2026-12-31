@@ -1085,14 +1085,31 @@
       textView.scrollTop = 0;
       currentPageText = content;
     } else if (bookType === 'images') {
-      showOnlyStage('image');
-      const item = imagePages[num - 1];
-      imageView.src = item ? item.url : '';
-      currentPageText = '';
-      readState = 'idle';
-      updatePrimaryButtonLabel();
-      statusText.innerHTML = `<span class="waiting-banner">Showing image ${num} of ${totalPages} — press switch (Space / Enter) for next page</span>`;
-      return;
+    showOnlyStage('image');
+    const item = imagePages[num - 1];
+    imageView.src = item ? item.url : '';
+    currentPageText = '';
+    readState = 'idle';
+    updatePrimaryButtonLabel();
+
+    if (item && item.url && typeof Tesseract !== 'undefined') {
+      statusText.innerHTML = `<span class="waiting-banner">Scanning text in image ${num} of ${totalPages}...</span>`;
+      try {
+        const { data: { text } } = await Tesseract.recognize(item.url, 'eng');
+        currentPageText = (text || '').replace(/\s+/g, ' ').trim();
+      } catch (err) {
+        currentPageText = '';
+      }
+    }
+
+    if (currentPageText) {
+      statusText.textContent = `Image ${num} of ${totalPages} – Reading text`;
+      speakText(currentPageText);
+    } else {
+      statusText.innerHTML = `<span class="waiting-banner">No text found in image ${num} of ${totalPages}</span>`;
+      resetScanToNext();
+    }
+    return;  
     }
 
     if (!currentPageText) {
