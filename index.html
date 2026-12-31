@@ -1170,6 +1170,7 @@
       readState = 'ended';
       updatePrimaryButtonLabel();
       statusText.innerHTML = '<span class="waiting-banner">Stopped at end of page — press switch (Space / Enter) for next page</span>';
+      resetScanToNext();
     };
     utter.onerror = () => {
       speakDot.classList.remove('active');
@@ -1234,17 +1235,36 @@
 // Two-Switch Scanning:
   // Switch 1 (Space) = Move yellow highlight to next button
   // Switch 2 (Enter) = Activate the highlighted button
-  const scanButtons = Array.from(document.querySelectorAll('nav.controls button.ctrl'));
-  let scanIndex = 2; // Starts on "Next Page (Switch)"
+// Two-Switch Scanning (Filtered & Smart Reset):
+  // Excludes "Voice" and "Stop Reading" from the scan loop
+  const scanButtons = Array.from(document.querySelectorAll('nav.controls button.ctrl'))
+    .filter(btn => {
+      const text = btn.textContent.toLowerCase();
+      return !text.includes('voice') && !text.includes('stop');
+    });
 
- function speakScanPrompt(btn) {
+  // Find the index of the "Next Page" button
+  let nextBtnIndex = scanButtons.findIndex(btn =>
+    btn.textContent.toLowerCase().includes('next')
+  );
+  if (nextBtnIndex === -1) nextBtnIndex = 0;
+
+  let scanIndex = nextBtnIndex;
+  let waitingForNext = false; // Tracks when a page just finished reading
+
+  function speakScanPrompt(btn) {
     if (!('speechSynthesis' in window) || !btn) return;
-    // Clean off emojis/arrows so the voice reads the button name naturally
-    const label = btn.textContent
+    let label = btn.textContent
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}⬅➡▶⏸⏹⏭]/gu, '')
       .replace(/\(Switch\)/gi, '')
       .trim();
+
+    // Shorten "Read / Repeat" to just "Read"
+    if (label.toLowerCase().includes('read') && label.toLowerCase().includes('repeat')) {
+      label = 'Read';
+    }
     if (!label) return;
+
     window.speechSynthesis.cancel();
     const prompt = new SpeechSynthesisUtterance(label);
     prompt.rate = Math.min(1.4, parseFloat(rateRange.value) + 0.1);
@@ -1257,9 +1277,53 @@
   }
 
   function updateScanHighlight(speakPrompt = false) {
-    scanButtons.forEach((btn, idx) => {
-      btn.classList.toggle('scan-focus', idx === scanIndex);
+    // Clear highlight from ALL buttons first (including excluded ones)
+    document.querySelectorAll('nav.controls button.ctrl').forEach(btn => {
+      btn.classList.remove('scan-focus');
     });
+    if (scanButtons[scanIndex]) {
+      scanButtons[scanIndex].classList.add('scan-focus');
+      if (speakPrompt) {
+        speakScanPrompt(scanButtons[scanIndex]);
+      }
+    }
+  }
+  updateScanHighlight(false);
+
+  // Whenever the reader is waiting at the end of a page, snap highlight back to Next Page
+  function resetScanToNext() {
+    scanIndex = nextBtnIndex;
+    waitingForNext = true;
+    updateScanHighlight(false);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (waitingForNext) {
+        // First press of Switch 1 after a page ends: stay on "Next Page" and announce it
+        scanIndex = nextBtnIndex;
+        waitingForNext = false;
+        updateScanHighlight(true);
+      } else {
+        scanIndex = (scanIndex + 1) % scanButtons.length;
+        updateScanHighlight(true);
+      }
+    } else if (e.code === 'Enter') {
+      e.preventDefault();
+      waitingForNext = false;
+      if (scanButtons[scanIndex]) scanButtons[scanIndex].click();
+    } else if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      waitingForNext = false;
+      nextPage();
+    } else if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      waitingForNext = false;
+      prevPage();
+    }
+  });
     if (speakPrompt) {
       speakScanPrompt(scanButtons[scanIndex]);
     }
