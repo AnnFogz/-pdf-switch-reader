@@ -312,6 +312,13 @@
     border-color: #16a34a;
   }
   button.ctrl.primary:hover { background: var(--accent-hover); }
+  button.ctrl.scan-focus {
+    outline: 5px solid var(--scan);
+    outline-offset: 2px;
+    box-shadow: 0 0 18px var(--scan);
+    transform: scale(1.03);
+    z-index: 2;
+  }
   .waiting-banner {
     color: var(--scan);
     font-weight: 700;
@@ -1224,11 +1231,28 @@
     }
   });
 
+// Two-Switch Scanning:
+  // Switch 1 (Space) = Move yellow highlight to next button
+  // Switch 2 (Enter) = Activate the highlighted button
+  const scanButtons = Array.from(document.querySelectorAll('nav.controls button.ctrl'));
+  let scanIndex = 2; // Starts on "Next Page (Switch)"
+
+  function updateScanHighlight() {
+    scanButtons.forEach((btn, idx) => {
+      btn.classList.toggle('scan-focus', idx === scanIndex);
+    });
+  }
+  updateScanHighlight();
+
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-    if (e.code === 'Space' || e.code === 'Enter') {
+    if (e.code === 'Space') {
       e.preventDefault();
-      handleSwitchPress();
+      scanIndex = (scanIndex + 1) % scanButtons.length;
+      updateScanHighlight();
+    } else if (e.code === 'Enter') {
+      e.preventDefault();
+      scanButtons[scanIndex].click();
     } else if (e.code === 'ArrowRight') {
       e.preventDefault();
       nextPage();
@@ -1237,7 +1261,6 @@
       prevPage();
     }
   });
-
   // Load saved library list on startup
   refreshLibraryUI();
 </script>
