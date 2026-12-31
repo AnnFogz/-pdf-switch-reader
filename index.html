@@ -1237,19 +1237,41 @@
   const scanButtons = Array.from(document.querySelectorAll('nav.controls button.ctrl'));
   let scanIndex = 2; // Starts on "Next Page (Switch)"
 
-  function updateScanHighlight() {
+ function speakScanPrompt(btn) {
+    if (!('speechSynthesis' in window) || !btn) return;
+    // Clean off emojis/arrows so the voice reads the button name naturally
+    const label = btn.textContent
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}⬅➡▶⏸⏹⏭]/gu, '')
+      .replace(/\(Switch\)/gi, '')
+      .trim();
+    if (!label) return;
+    window.speechSynthesis.cancel();
+    const prompt = new SpeechSynthesisUtterance(label);
+    prompt.rate = Math.min(1.4, parseFloat(rateRange.value) + 0.1);
+    const selectedURI = voiceSelect.value;
+    if (selectedURI) {
+      const match = voices.find(v => v.voiceURI === selectedURI);
+      if (match) prompt.voice = match;
+    }
+    window.speechSynthesis.speak(prompt);
+  }
+
+  function updateScanHighlight(speakPrompt = false) {
     scanButtons.forEach((btn, idx) => {
       btn.classList.toggle('scan-focus', idx === scanIndex);
     });
+    if (speakPrompt) {
+      speakScanPrompt(scanButtons[scanIndex]);
+    }
   }
-  updateScanHighlight();
+  updateScanHighlight(false);
 
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.code === 'Space') {
       e.preventDefault();
       scanIndex = (scanIndex + 1) % scanButtons.length;
-      updateScanHighlight();
+      updateScanHighlight(true);
     } else if (e.code === 'Enter') {
       e.preventDefault();
       scanButtons[scanIndex].click();
